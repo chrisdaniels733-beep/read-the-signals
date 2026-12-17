@@ -49,6 +49,7 @@ ${extraHead}
     <a href="/check">Check an account</a>
     <a href="/how-it-works">How it works</a>
     <a href="/dashboard">Watchlist</a>
+    <a href="/creator">Creator</a>
   </nav>
 </header>
 <main>
@@ -100,13 +101,30 @@ function landingPage() {
 </section>
 
 <section>
+  <h2>For creators</h2>
+  <p>Promotion clusters attach to your comment section because your audience is there. Connect your
+  own YouTube channel and Strong promotion-pattern comments are <strong>held for your review</strong>
+  before viewers see them — with the evidence shown, one-tap publish/reject, a blocked-words list
+  generated from what was detected, and a full audit log. Auto-hold never rejects a comment and
+  never bans an author on its own; those stay your decisions.</p>
+  <ul class="cards">
+    <li><strong>Parents and viewers: free.</strong> Screenshot checks, watchlist alerts for channels
+    you pick, and the desktop extension.</li>
+    <li><strong>Creator plan: $29/month</strong> <span class="muted">(draft pricing — billing is not
+    live yet)</span>. Channel auto-hold, review queue, blocked-words generator, audit log.</li>
+  </ul>
+  <p><a class="button" href="/creator">Creator auto-hold</a></p>
+</section>
+
+<section>
   <h2>The lines we don&rsquo;t cross</h2>
   <ul>
     <li>No verdicts — never &ldquo;this is a bot.&rdquo;</li>
     <li>No percentages or probability scores.</li>
     <li>No claims about where an operator is or what nationality they are.</li>
     <li>No database of checked accounts, no public flagged list.</li>
-    <li>No auto-reporting. If an account breaks platform rules, we show you how to report the behavior yourself.</li>
+    <li>No auto-reporting. If an account breaks platform rules, we show you how to report the behavior yourself.
+    The one automated action in the product is a creator holding comments on <em>their own</em> channel for their own review.</li>
   </ul>
   <p><a href="/how-it-works">How this works — and what it can&rsquo;t do</a></p>
 </section>`);
@@ -210,8 +228,10 @@ function howItWorksPage() {
   Rate-limit counters are the only per-visitor data kept, and only briefly.</p>
   <h2>Coming in this product</h2>
   <p>Automatic comment-section watching for YouTube channels you pick (flagging promotion clusters
-  without screenshots), a desktop browser extension with inline badges, and parent-facing alerts for
-  gaming channels kids watch. Those ship together with this checker at launch, behind the same
+  without screenshots), a desktop browser extension with inline badges, parent-facing alerts for
+  gaming channels kids watch, and creator auto-hold (a creator connects their own channel; Strong
+  promotion-pattern comments are held for their review, never auto-rejected or auto-banned).
+  Those ship together with this checker at launch, behind the same
   language rules: evidence shown, innocent explanations included, no verdicts, no public lists.</p>
 </section>`);
 }

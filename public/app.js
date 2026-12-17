@@ -15,6 +15,22 @@
     if (!Number.isNaN(d.getTime())) t.textContent = localFmt.format(d);
   });
 
+  // Copy buttons (blocked-words block). Progressive enhancement: the
+  // textarea is selectable by hand without JavaScript.
+  document.querySelectorAll('[data-copy-target]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const target = document.getElementById(btn.dataset.copyTarget);
+      if (!target) return;
+      try {
+        await navigator.clipboard.writeText(target.value);
+        btn.textContent = 'Copied';
+      } catch {
+        target.select();
+        btn.textContent = 'Selected — copy it';
+      }
+    });
+  });
+
   const form = document.getElementById('check-form');
   if (!form) return;
   const platform = document.getElementById('platform');

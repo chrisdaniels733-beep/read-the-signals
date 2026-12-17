@@ -12,11 +12,15 @@ const store = require('./store');
 const { mockClient } = require('./youtube');
 
 // Local dev defaults: stub vision extraction, mock YouTube fixtures,
-// dev magic-link sign-in (link shown on the login page), dev tick endpoint.
-// None of these flags may be set in production.
+// dev magic-link sign-in (link shown on the login page), dev tick endpoint,
+// mock creator OAuth + dev Creator-plan toggle (no payment exists yet) with
+// a published dev-only token-encryption key. None of these flags or that
+// key may be used in production.
 const env = {
   ALLOW_STUB_EXTRACTION: '1', YOUTUBE_PROVIDER: 'mock',
   DEV_MAGIC_LINK: '1', ALLOW_DEV_TICK: '1',
+  CREATOR_OAUTH_PROVIDER: 'mock', ALLOW_DEV_CREATOR_PLAN: '1',
+  CREATOR_TOKEN_ENCRYPTION_KEY: 'AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=',
   APP_BASE_URL: `http://localhost:${process.env.PORT || 8787}`,
   ...process.env,
 };
@@ -59,4 +63,5 @@ const port = Number(process.env.PORT || 8787);
 server.listen(port, () => console.log(
   `Read the Signals dev server: http://localhost:${port}\n` +
   `  checker:   http://localhost:${port}/check?stub=shrabyabarber\n` +
-  `  watchlist: http://localhost:${port}/account/login (dev link shown; add @TomBilyeu)`));
+  `  watchlist: http://localhost:${port}/account/login (dev link shown; add @TomBilyeu)\n` +
+  `  creator:   http://localhost:${port}/creator (dev plan toggle + mock channel connect)`));
