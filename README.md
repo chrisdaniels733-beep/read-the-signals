@@ -12,7 +12,7 @@ One-launch product, built in milestones:
 | Milestone | Scope | Status |
 |---|---|---|
 | 1 | Production web app foundation + screenshot checker (this code) | Built, local-only |
-| 2 | YouTube watchlist flagger (automatic comment-cluster alerts, parent/kids-gaming angle) | Specced, not built |
+| 2 | YouTube watchlist flagger (automatic comment-cluster alerts, parent/kids-gaming angle) | Built, local-only (mock YouTube; no API key yet) |
 | 3 | Desktop browser extension (inline badges, local-only scoring) | Specced, not built |
 
 Nothing is deployed and nothing has been purchased. Launch happens once,
@@ -33,6 +33,10 @@ key. Try the two real regression cases:
 
 - http://localhost:8787/check?stub=shrabyabarber
 - http://localhost:8787/check?stub=dxisymolinx
+- Watchlist: http://localhost:8787/account/login — dev sign-in link is shown
+  on the page; add `@TomBilyeu` to see the Strong promotion-pattern alert
+  from the real 2026-12-17 cluster fixture, or `@BlockQuestFamily` for the
+  gaming free-currency lure fixture. Mock YouTube data only.
 
 Upload any PNG/JPG/WebP; the stub returns the scenario's extracted fields.
 The UI labels demo mode when stub extraction is used. Production refuses the
@@ -48,7 +52,8 @@ before `npm run dev` (the dev server reads `process.env`).
 src/
   index.js        Cloudflare Workers entry (bundled by wrangler)
   worker.js       Routes: /, /check, /how-it-works, /terms, /privacy,
-                  /health, POST /api/check. Milestone 2 mount point included.
+                  /health, POST /api/check; /account/*, /dashboard,
+                  /alerts/:id, /api/watchlist, /webhooks/youtube.
   engine.js       Deterministic 14-signal rubric + report + banned-claim
                   validation. The model never scores.
   extraction.js   Vision extraction: provider-configurable (gemini /
@@ -57,7 +62,14 @@ src/
   uploads.js      Magic-byte validation, size caps, EXIF/metadata stripping.
   pages.js        Server-rendered pages (landing, checker, how-it-works).
   legal.js        Terms/privacy text generated from docs/*-draft.md.
-  schema.sql      Designed data model for Milestone 2 (not applied yet).
+  cluster.js      Deterministic C1–C12 cluster rubric + alert report.
+  youtube.js      YouTube Data API client: mock fixtures / real API.
+  mock-data.js    Fixture channels/videos/comments (Tom Bilyeu regression).
+  watchlist.js    Scheduler, quota guardrails, retention purge, push webhook.
+  auth.js         Email magic-link sign-in (hashed single-use tokens).
+  store.js        Repository: in-memory (dev/tests) / D1 (production).
+  dashboard.js    Account + watchlist + alert pages.
+  schema.sql      D1 data model (apply at deploy; mirrors store.js).
   dev-server.js   Local Node dev server running the same Worker handler.
 public/           app.js, styles.css (Workers Assets in production)
 test/             engine.test.js, api.test.js, validation-runner.js, fixtures.js
@@ -97,6 +109,16 @@ Nothing here is purchased or created yet. At deploy:
    `npx wrangler secret put TURNSTILE_SECRET_KEY` for the secret.
 6. **Legal review** of terms/privacy/report language before public launch
    (both pages currently render with a draft banner).
+7. **Milestone 2 deploy config**: D1 database
+   (`npx wrangler d1 create read-the-signals`, apply `src/schema.sql`,
+   paste id into `wrangler.toml`); Google Cloud project with YouTube Data
+   API v3 enabled + restricted API key (`wrangler secret put
+   YOUTUBE_API_KEY`); **YouTube compliance audit / derived-metrics
+   permission** (gates public watchlist launch — application package
+   prepped); `APP_BASE_URL` var; `HUB_SECRET` secret + `ENABLE_PUSH=1`
+   for PubSubHubbub; Resend account + verified sending domain
+   (`RESEND_API_KEY` secret, `EMAIL_FROM` var) for magic-link email.
+   Cron trigger is already in `wrangler.toml`.
 
 Deploy (only when Chris says go): `npm install` (for wrangler), then
 `npm run deploy`.
@@ -110,3 +132,9 @@ Deploy (only when Chris says go): `npm install` (for wrangler), then
 - Validation fixtures (synthetic modeled shapes): held-out known-real
   Several rate 0.8% (bar <5%), worst subgroup 8.3% (bar ≤10%), zero
   banned-claim escapes. See `npm run validate`.
+- Tom Bilyeu comment cluster (real, 2026-12-17): **Strong promotion
+  pattern** — burst timing, repeated Vexorum promotion, `&quot;` markup
+  leak, off-topic. Gaming free-currency lure fixture also Strong; clean
+  fixtures (fan copypasta, creator giveaway, non-English handles, small
+  channel, on-topic crypto discussion, single/pair promos) produce no
+  Strong/Likely alerts. Fixture behavior only — not a real-world rate.

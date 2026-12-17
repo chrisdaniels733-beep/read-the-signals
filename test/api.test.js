@@ -76,7 +76,9 @@ test('non-image upload rejected by magic bytes', async () => {
   assert.equal(res.status, 415);
 });
 
-test('watchlist routes are honest 501s in Milestone 1', async () => {
-  const res = await handle(new Request('http://localhost/api/watchlist'), {}, limits.memoryStore());
-  assert.equal(res.status, 501);
+test('watchlist API requires sign-in (Milestone 2)', async () => {
+  const res = await handle(new Request('http://localhost/api/watchlist', { method: 'POST' }), {}, limits.memoryStore());
+  assert.equal(res.status, 401);
+  const dash = await handle(new Request('http://localhost/dashboard'), {}, limits.memoryStore());
+  assert.equal(dash.status, 303); // redirect to login
 });

@@ -27,14 +27,27 @@ folder (`v1-spec.md`, `v2-youtube-watchlist-spec.md`, `launch-plan.md`,
   $40/month app budget counter under a $50 provider hard cap, kill switch,
   Turnstile verification when keys are configured. Worst case ≈ $56/month.
 
-## Milestone 2 (specced, not built): YouTube watchlist flagger
+## Milestone 2 (built, local-only): YouTube watchlist flagger
 
-- Accounts + watchlists on D1 (`src/schema.sql` is the designed model;
-  `/api/watchlist` and `/account` routes currently return honest 501s).
-- Shared polling of watched channels via YouTube Data API v3
-  (~21 quota units/channel-day; ~300 channels fit default quota).
-- Cluster rubric C1–C12, private alerts with evidence, dismiss/feedback
-  loop, retention/deletion jobs (14-day target, 30-day ceiling).
+- Accounts (email magic-link, hashed single-use tokens, 18+ account
+  holder) + watchlists. Repository pattern (`src/store.js`): in-memory
+  locally/tests, D1 in production (`src/schema.sql` mirrors the table
+  metadata). D1 adapter is code-complete but untested against live D1.
+- YouTube client (`src/youtube.js`): mock fixtures locally; real Data API
+  v3 client code-complete behind `YOUTUBE_API_KEY`, untested live (no key
+  exists yet). `search.list` avoided by design.
+- Shared polling: PubSubHubbub push (config-gated `ENABLE_PUSH=1`) +
+  6-hour uploads-playlist fallback; front-loaded comment polls
+  (+10m…+24h, 11 polls); quota accounting with soft-cap thinning and
+  hard-stop surfacing (~21 units/channel-day modeled; ~300 channels fit
+  default quota). Cron Trigger every 5 minutes in `wrangler.toml`.
+- Cluster rubric C1–C12 deterministic (`src/cluster.js`), gating rules
+  (entity/template required, ≥3 accounts, Strong needs a hard tell,
+  creator-context suppression), gaming lure pattern packs, private
+  dashboard alerts with evidence + innocent explanations, dismiss/
+  feedback with per-user suppression, manual-report deep links only.
+- Retention jobs in code: raw comments 14 days, alert evidence degraded
+  at 30 days, commenter stats 7 days, expired tokens/sessions purged.
 - **Gate:** YouTube derived-metrics permission via compliance audit.
   File early, in parallel; if declined, v2 does not launch on the API and
   there is no scraping workaround.
