@@ -54,12 +54,27 @@ folder (`v1-spec.md`, `v2-youtube-watchlist-spec.md`, `launch-plan.md`,
 - Parent/kids-gaming is a first-class use case: parent is the account
   holder, alerts go to the parent, no children's data collected.
 
-## Milestone 3 (specced, not built): desktop extension
+## Milestone 3 (built, local-only): desktop extension
 
-- Manifest V3, inline badges in comment sections, YouTube first.
-- Local-only scoring from rendered DOM: no server calls, no viewed-username
-  transmission, zero marginal cost. Chrome Web Store $5 one-time fee.
-- Desktop only; no mobile/TV/console coverage. Fail-silent on parser breaks.
+- Manifest V3 in `extension/`, inline badges on YouTube watch pages:
+  Strong = red, Likely = orange, Watch = no badge. Click → shadow-DOM
+  evidence panel (signals fired with innocent explanations, not-fired
+  signals with C6/C7/C10 labeled not-visible, unknowable, manual-report
+  guidance, "not from YouTube" disclosure).
+- Local-only scoring from rendered DOM: `extension/lib/rubric.js` is
+  generated from `src/engine.js` + `src/cluster.js` by
+  `scripts/build-extension.js` (one rubric, no fork; freshness pinned by
+  test). No server calls, no viewed-username transmission, zero marginal
+  cost. Permissions: `storage` + `https://www.youtube.com/*` only; no
+  background worker, no remote code.
+- Verified by `npm run verify:extension`: real unpacked extension in
+  headless Chromium against fixture comment pages served as
+  www.youtube.com/watch (Tom Bilyeu + gaming lure badge Strong, clean
+  community badges nothing, popup toggle works, zero scoring network
+  requests). Chrome Web Store $5 one-time fee + review at launch.
+- Desktop only; no mobile/TV/console coverage. Fail-silent on parser
+  breaks; relative timestamps and visible-comments-only scoring are the
+  honest accuracy limits vs. the API watchlist.
 
 ## Invariants across all milestones
 

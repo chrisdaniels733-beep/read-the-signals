@@ -13,7 +13,7 @@ One-launch product, built in milestones:
 |---|---|---|
 | 1 | Production web app foundation + screenshot checker (this code) | Built, local-only |
 | 2 | YouTube watchlist flagger (automatic comment-cluster alerts, parent/kids-gaming angle) | Built, local-only (mock YouTube; no API key yet) |
-| 3 | Desktop browser extension (inline badges, local-only scoring) | Specced, not built |
+| 3 | Desktop browser extension (inline badges, local-only scoring) | Built, local-only (not published) |
 
 Nothing is deployed and nothing has been purchased. Launch happens once,
 with all milestones in, after validation and legal review gates pass.
@@ -24,9 +24,19 @@ Requires Node 20+. No dependencies to install for local dev.
 
 ```bash
 npm run dev        # http://localhost:8787
-npm test           # engine + API tests (stub extraction, no keys needed)
+npm test           # engine + API + extension tests (stub extraction, no keys)
 npm run validate   # rubric validation fixtures vs the false-positive bar
+npm run verify:extension  # real unpacked extension in headless Chromium
+                          # vs fixture comment pages (badges, panel, popup,
+                          # zero scoring network requests, screenshots)
 ```
+
+**Extension (Milestone 3):** to try it in your own Chrome —
+`chrome://extensions` → turn on **Developer mode** → **Load unpacked** →
+select the `extension/` folder → open a YouTube video and scroll to the
+comments. Scoring is local-only: no comment data leaves your device, no
+network calls for scoring. See `extension/README.md`. Nothing is published;
+the Chrome Web Store $5 registration + review is a launch-time step.
 
 The dev server enables **stub extraction** so the full flow works with no API
 key. Try the two real regression cases:
@@ -72,7 +82,14 @@ src/
   schema.sql      D1 data model (apply at deploy; mirrors store.js).
   dev-server.js   Local Node dev server running the same Worker handler.
 public/           app.js, styles.css (Workers Assets in production)
-test/             engine.test.js, api.test.js, validation-runner.js, fixtures.js
+extension/        Manifest V3 desktop extension: content.js (DOM reader,
+                  badges, evidence panel), popup, icons; lib/rubric.js is
+                  GENERATED from src/engine.js + src/cluster.js by
+                  scripts/build-extension.js — one rubric, never forked.
+scripts/          build-extension.js (rubric bundle), verify-extension.js
+                  (headless-Chromium end-to-end extension verification)
+test/             engine/api/cluster/watchlist/extension tests,
+                  validation-runner.js, fixtures.js, extension-fixtures/
 docs/             architecture.md, terms-draft.md, privacy-draft.md
 wrangler.toml     Cloudflare config (assets, KV, vars; secrets via wrangler)
 ```
@@ -138,3 +155,7 @@ Deploy (only when Chris says go): `npm install` (for wrangler), then
   fixtures (fan copypasta, creator giveaway, non-English handles, small
   channel, on-topic crypto discussion, single/pair promos) produce no
   Strong/Likely alerts. Fixture behavior only — not a real-world rate.
+- Extension DOM-only scoring (no channel stats/history): Tom Bilyeu and
+  gaming-lure fixtures still badge **Strong**; clean-community fixture
+  badges nothing; scoring makes zero network requests
+  (`npm run verify:extension`).
