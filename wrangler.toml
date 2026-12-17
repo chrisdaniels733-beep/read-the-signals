@@ -29,9 +29,11 @@ run_worker_first = ["/api/*"]
 # database_id = "<paste id here>"
 
 # Watchlist scheduler tick: upload-detection fallback, comment polls,
-# retention purge, quota accounting (v2 spec §2.2/§6).
+# retention purge, quota accounting (v2 spec §2.2/§6). Every minute so
+# creator early polls (+2/+5m) fire within ~a minute of due; YouTube
+# quota is only spent on work actually due.
 [triggers]
-crons = ["*/5 * * * *"]
+crons = ["* * * * *"]
 
 [vars]
 # Non-secret config. Secrets go through `wrangler secret put`, never here.

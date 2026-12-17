@@ -13,6 +13,14 @@ const { detectClusters, buildAlertReport } = require('./cluster');
 const { createCreatorService, creatorClientFromEnv, isCreatorPlan } = require('./creator');
 
 const POLL_OFFSETS_MIN = [10, 25, 45, 70, 100, 150, 240, 360, 540, 780, 1440]; // 11 polls, first day
+// Creator-connected channels (auto-hold enabled) poll denser in the
+// publish window — clusters land in the first minutes, and a Strong
+// cluster must be held before the audience arrives (Chris, 2026-12-17).
+// Early offsets replace 25/45; the taper from +70m is unchanged.
+// 13 polls vs 11: +2 comment polls per upload, creator channels only, so
+// the shared watchlist pool keeps its quota profile.
+const CREATOR_POLL_OFFSETS_MIN = [2, 5, 10, 20, 40, 70, 100, 150, 240, 360, 540, 780, 1440];
+const CREATOR_EARLY_WINDOW_MIN = 40; // polls due within this window are never soft-cap thinned
 const UPLOAD_FALLBACK_HOURS = 6;
 const RAW_RETENTION_DAYS = 14;
 const EVIDENCE_RETENTION_DAYS = 30;
@@ -34,13 +42,19 @@ function config(env = {}) {
   };
 }
 
-// Spec §2.3 quota model, as a testable function.
-function simulateChannelDay({ uploadsPerDay = 1, avgPagesPerPoll = 1.3, enrichmentUnits = 2 } = {}) {
+// Spec §2.3 quota model, as a testable function. Creator channels use
+// the denser early schedule; avgPagesPerPoll 1.3 is conservative for
+// them (the +2/+5m polls usually see a single short page). Moderation
+// calls (50 units, only when a cluster actually holds) are event-driven
+// and not part of the steady-state channel-day.
+function simulateChannelDay({ uploadsPerDay = 1, avgPagesPerPoll = 1.3, enrichmentUnits = 2, creator = false } = {}) {
+  const offsets = creator ? CREATOR_POLL_OFFSETS_MIN : POLL_OFFSETS_MIN;
   const fallback = 24 / UPLOAD_FALLBACK_HOURS;
   const videoMeta = uploadsPerDay;
-  const commentPolls = uploadsPerDay * POLL_OFFSETS_MIN.length * avgPagesPerPoll;
+  const commentPolls = uploadsPerDay * offsets.length * avgPagesPerPoll;
   const total = fallback + videoMeta + commentPolls + enrichmentUnits;
-  return { fallback, videoMeta, commentPolls, enrichment: enrichmentUnits, total };
+  return { fallback, videoMeta, commentPolls, enrichment: enrichmentUnits, total,
+    pollsPerUpload: offsets.length, creator };
 }
 
 class QuotaGuard {
@@ -90,6 +104,27 @@ function createService({ db, youtube, env = {}, fetchImpl = globalThis.fetch, cr
       if (e.units) await quota.record(now, e.units);
       throw e;
     }
+  }
+
+  // Channels with a connected creator + auto-hold enabled get the dense
+  // early schedule. Paused/error/disconnected connections fall back to
+  // the watchlist schedule — no auto-hold, no reason to spend the units.
+  async function creatorChannelIds() {
+    const rows = await db.find('creator_connections');
+    return new Set(rows
+      .filter(c => c.status === 'connected' && c.auto_hold_enabled)
+      .map(c => c.channel_id));
+  }
+  async function offsetsFor(channelId, creatorIds = null) {
+    const ids = creatorIds || await creatorChannelIds();
+    return ids.has(channelId) ? CREATOR_POLL_OFFSETS_MIN : POLL_OFFSETS_MIN;
+  }
+  // A creator poll due inside the early window: highest scheduler
+  // priority, exempt from soft-cap thinning.
+  function isCreatorEarly(video, creatorIds) {
+    if (!creatorIds.has(video.channel_id) || !video.next_poll_at) return false;
+    const dueMin = (new Date(video.next_poll_at) - new Date(video.published_at)) / 60000;
+    return dueMin <= CREATOR_EARLY_WINDOW_MIN;
   }
 
   // ---------- watchlist management ----------
@@ -173,7 +208,7 @@ function createService({ db, youtube, env = {}, fetchImpl = globalThis.fetch, cr
     const existing = await db.get('polled_videos', video.videoId);
     if (existing) return existing;
     const published = new Date(video.publishedAt).getTime();
-    const offsets = POLL_OFFSETS_MIN.map(m => published + m * 60000);
+    const offsets = (await offsetsFor(channelId)).map(m => published + m * 60000);
     const elapsed = offsets.filter(t => t <= now.getTime()).length;
     const firstDue = offsets.find(t => t > now.getTime());
     const row = {
@@ -255,9 +290,14 @@ function createService({ db, youtube, env = {}, fetchImpl = globalThis.fetch, cr
   }
 
   // ---------- comment polling + cluster scoring ----------
-  async function pollVideo(video, now) {
+  async function pollVideo(video, now, creatorIds = null) {
+    const ids = creatorIds || await creatorChannelIds();
     const state = await quota.state(now);
-    if (state.softCapped && video.poll_stage >= 7) return { skipped: 'soft-cap thinning' };
+    // Soft-cap thinning order: creator early polls (due ≤+40m) are never
+    // thinned; late polls (stage ≥7) thin first, watchlist and creator
+    // alike. Creator early detection is the paid promise — it goes last.
+    if (state.softCapped && video.poll_stage >= 7 && !isCreatorEarly(video, ids))
+      return { skipped: 'soft-cap thinning' };
     let pageToken = null, pages = 0, newComments = 0;
     try {
       do {
@@ -286,7 +326,13 @@ function createService({ db, youtube, env = {}, fetchImpl = globalThis.fetch, cr
     }
     const stage = video.poll_stage + 1;
     const published = new Date(video.published_at).getTime();
-    const nextOffset = POLL_OFFSETS_MIN[stage];
+    // Time-based progression (not stage-indexed): the schedule is chosen
+    // fresh each poll, so a channel connecting/pausing mid-window moves
+    // between schedules monotonically. Next poll = first offset still in
+    // the future; a late-running poll simply skips offsets already past.
+    const offsets = ids.has(video.channel_id) ? CREATOR_POLL_OFFSETS_MIN : POLL_OFFSETS_MIN;
+    const elapsedMin = (now.getTime() - published) / 60000;
+    const nextOffset = offsets.find(m => m > elapsedMin);
     await db.update('polled_videos', video.video_id, {
       poll_stage: stage,
       next_poll_at: nextOffset != null ? iso(Math.max(published + nextOffset * 60000, now.getTime() + 60000)) : null,
@@ -392,22 +438,34 @@ function createService({ db, youtube, env = {}, fetchImpl = globalThis.fetch, cr
     const summary = { uploadChecks: 0, polls: 0, alerts: 0, purged: null, quota: null };
     const state = await quota.state(now);
     if (!state.exhausted) {
+      const creatorIds = await creatorChannelIds();
       const channels = await db.find('watched_channels');
       for (const ch of channels) {
         // Renew push subscriptions well before lease expiry.
         if (ch.push_lease_expires_at && new Date(ch.push_lease_expires_at) - now < 2 * DAY)
           await subscribePush(ch.channel_id, now).catch(() => null);
         const due = !ch.next_upload_check_at || new Date(ch.next_upload_check_at) <= now;
-        if (due && !state.softCapped) {
+        // Soft cap thins watchlist upload fallback, but creator channels
+        // keep theirs: missing an upload defeats minutes-level holds,
+        // and the check costs 1 unit per 6 hours.
+        if (due && (!state.softCapped || creatorIds.has(ch.channel_id))) {
           await checkUploads(ch.channel_id, now).catch(() => null);
           summary.uploadChecks++;
         }
       }
-      const videos = await db.find('polled_videos');
+      // Due polls in priority order: creator early-window first, then
+      // other creator polls, then watchlist; earliest due first within
+      // each class. Under quota pressure the paid early detection runs
+      // before anything it could starve.
+      const priority = v => isCreatorEarly(v, creatorIds) ? 0
+        : creatorIds.has(v.channel_id) ? 1 : 2;
+      const videos = (await db.find('polled_videos'))
+        .filter(v => !v.done_at && !v.comments_disabled && v.next_poll_at
+          && new Date(v.next_poll_at) <= now)
+        .sort((a, b) => priority(a) - priority(b)
+          || new Date(a.next_poll_at) - new Date(b.next_poll_at));
       for (const v of videos) {
-        if (v.done_at || v.comments_disabled || !v.next_poll_at) continue;
-        if (new Date(v.next_poll_at) > now) continue;
-        const r = await pollVideo(v, now).catch(e => ({ error: e.code || 'poll failed' }));
+        const r = await pollVideo(v, now, creatorIds).catch(e => ({ error: e.code || 'poll failed' }));
         if (!r.skipped) summary.polls++;
         summary.alerts += r.alerts || 0;
       }
@@ -488,6 +546,7 @@ function createService({ db, youtube, env = {}, fetchImpl = globalThis.fetch, cr
 }
 
 module.exports = {
-  createService, simulateChannelDay, POLL_OFFSETS_MIN,
+  createService, simulateChannelDay, POLL_OFFSETS_MIN, CREATOR_POLL_OFFSETS_MIN,
+  CREATOR_EARLY_WINDOW_MIN,
   RAW_RETENTION_DAYS, EVIDENCE_RETENTION_DAYS, FREE_WATCH_LIMIT,
 };
