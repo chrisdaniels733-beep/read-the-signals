@@ -14,6 +14,7 @@ One-launch product, built in milestones:
 | 1 | Production web app foundation + screenshot checker (this code) | Built, local-only |
 | 2 | YouTube watchlist flagger (automatic comment-cluster alerts, parent/kids-gaming angle) | Built, local-only (mock YouTube; no API key yet) |
 | 3 | Desktop browser extension (inline badges, local-only scoring) | Built, local-only (not published) |
+| 4 | Creator auto-hold (own-channel OAuth, Strong clusters held for review, queue, blocked words, audit log) | Built, local-only (mock OAuth/moderation; no Google credentials yet) |
 
 Nothing is deployed and nothing has been purchased. Launch happens once,
 with all milestones in, after validation and legal review gates pass.
@@ -47,6 +48,11 @@ key. Try the two real regression cases:
   on the page; add `@TomBilyeu` to see the Strong promotion-pattern alert
   from the real 2026-12-17 cluster fixture, or `@BlockQuestFamily` for the
   gaming free-currency lure fixture. Mock YouTube data only.
+- Creator: http://localhost:8787/creator — enable the dev Creator plan
+  (no payment integration yet), connect the mock Tom Bilyeu channel, and
+  the Strong cluster's 4 comments (incl. the Quanturium related promotion)
+  land in the review queue. Mock OAuth/moderation only; clean, revoked-token,
+  and moderation-failure fixture channels are on the mock consent page.
 
 Upload any PNG/JPG/WebP; the stub returns the scenario's extracted fields.
 The UI labels demo mode when stub extraction is used. Production refuses the
@@ -78,7 +84,10 @@ src/
   watchlist.js    Scheduler, quota guardrails, retention purge, push webhook.
   auth.js         Email magic-link sign-in (hashed single-use tokens).
   store.js        Repository: in-memory (dev/tests) / D1 (production).
-  dashboard.js    Account + watchlist + alert pages.
+  dashboard.js    Account + watchlist + alert + creator pages.
+  creator.js      Creator auto-hold: OAuth connect (mock/real), AES-GCM
+                  refresh-token storage, hold engine, review decisions,
+                  blocked-words generator, audit log.
   schema.sql      D1 data model (apply at deploy; mirrors store.js).
   dev-server.js   Local Node dev server running the same Worker handler.
 public/           app.js, styles.css (Workers Assets in production)
@@ -126,7 +135,21 @@ Nothing here is purchased or created yet. At deploy:
    `npx wrangler secret put TURNSTILE_SECRET_KEY` for the secret.
 6. **Legal review** of terms/privacy/report language before public launch
    (both pages currently render with a draft banner).
-7. **Milestone 2 deploy config**: D1 database
+7. **Milestone 4 deploy config**: Google OAuth web client in Chris's Google
+   Cloud project (authorized redirect
+   `https://readthesignals.com/creator/oauth/callback`, scope
+   `youtube.force-ssl` only; `GOOGLE_OAUTH_CLIENT_ID` var +
+   `wrangler secret put GOOGLE_OAUTH_CLIENT_SECRET`); token encryption key
+   (`openssl rand -base64 32`, `wrangler secret put
+   CREATOR_TOKEN_ENCRYPTION_KEY` — losing it means creators reconnect,
+   rotating it means re-encrypt or reconnect; never reuse the published
+   dev-server key); Stripe for Creator-plan billing ($29/mo draft pricing;
+   until then `users.plan` is set manually — parents/viewers stay free).
+   Real OAuth/moderation is code-complete but untested until a Google
+   project + a real channel exist. Detection still gates on the
+   derived-metrics permission above; moderation acts only on the
+   creator's own channel with their consent.
+8. **Milestone 2 deploy config**: D1 database
    (`npx wrangler d1 create read-the-signals`, apply `src/schema.sql`,
    paste id into `wrangler.toml`); Google Cloud project with YouTube Data
    API v3 enabled + restricted API key (`wrangler secret put
@@ -155,6 +178,12 @@ Deploy (only when Chris says go): `npm install` (for wrangler), then
   fixtures (fan copypasta, creator giveaway, non-English handles, small
   channel, on-topic crypto discussion, single/pair promos) produce no
   Strong/Likely alerts. Fixture behavior only — not a real-world rate.
+- Creator auto-hold (mock): connected Tom Bilyeu fixture holds exactly the
+  4 cluster/related-promotion comments in one batched
+  `heldForReview` call, never auto-rejects/bans; clean channel holds
+  nothing; Likely is alert-only until opt-in; revoked token pauses with a
+  creator-visible notice. Fixture behavior only — real OAuth/moderation
+  untested without Google credentials and a real channel.
 - Extension DOM-only scoring (no channel stats/history): Tom Bilyeu and
   gaming-lure fixtures still badge **Strong**; clean-community fixture
   badges nothing; scoring makes zero network requests

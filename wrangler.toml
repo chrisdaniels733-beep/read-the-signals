@@ -1,4 +1,4 @@
-# Read the Signals — Cloudflare Workers config (Milestones 1–2).
+# Read the Signals — Cloudflare Workers config (Milestones 1–4).
 # Nothing is deployed yet. At deploy time Chris provides the Cloudflare
 # account, domain, vision API key, and Turnstile keys (see README).
 name = "read-the-signals"
@@ -51,7 +51,13 @@ EST_COST_PER_CHECK_USD = "0.01"
 # YOUTUBE_DAILY_QUOTA_BUDGET = "10000"
 # YOUTUBE_QUOTA_SOFT_CAP = "8000"
 # ENABLE_PUSH = "1"  # PubSubHubbub subscriptions (needs APP_BASE_URL + HUB_SECRET)
+# Milestone 4 vars: GOOGLE_OAUTH_CLIENT_ID (OAuth web client; redirect
+#   https://readthesignals.com/creator/oauth/callback, scope
+#   youtube.force-ssl only)
 # Secrets (wrangler secret put): VISION_API_KEY, TURNSTILE_SECRET_KEY,
-#   YOUTUBE_API_KEY, HUB_SECRET, RESEND_API_KEY
+#   YOUTUBE_API_KEY, HUB_SECRET, RESEND_API_KEY, GOOGLE_OAUTH_CLIENT_SECRET,
+#   CREATOR_TOKEN_ENCRYPTION_KEY (openssl rand -base64 32; never the
+#   published dev-server key)
 # NEVER set in production: ALLOW_STUB_EXTRACTION, DEV_MAGIC_LINK,
-#   ALLOW_DEV_TICK, YOUTUBE_PROVIDER=mock
+#   ALLOW_DEV_TICK, YOUTUBE_PROVIDER=mock, CREATOR_OAUTH_PROVIDER=mock,
+#   ALLOW_DEV_CREATOR_PLAN

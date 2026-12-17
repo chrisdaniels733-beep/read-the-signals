@@ -1,6 +1,6 @@
 # Architecture — Read the Signals
 
-One-launch product, three milestones. This document records how Milestone 1
+One-launch product, four milestones. This document records how Milestone 1
 is built and how Milestones 2–3 mount onto it. Specs live in the research
 folder (`v1-spec.md`, `v2-youtube-watchlist-spec.md`, `launch-plan.md`,
 `validation-report.md`); this file is the build-side summary.
@@ -76,12 +76,47 @@ folder (`v1-spec.md`, `v2-youtube-watchlist-spec.md`, `launch-plan.md`,
   breaks; relative timestamps and visible-comments-only scoring are the
   honest accuracy limits vs. the API watchlist.
 
+## Milestone 4 (built, local-only): creator auto-hold
+
+- A creator connects their OWN channel via OAuth 2.0 authorization-code
+  flow (`src/creator.js`), scope `youtube.force-ssl` only, ownership
+  verified with `channels.list?mine=true`. Refresh tokens are stored
+  AES-GCM-encrypted (env-held 32-byte key, per-connection IV + key
+  version, AAD bound to user+channel); access tokens are never stored.
+  Disconnect revokes at Google and deletes the ciphertext. Mock OAuth +
+  mock moderation locally; real client code-complete behind config,
+  untested live (no Google credentials or real channel yet).
+- Auto-hold engine mounts on the Milestone 2 scorer: Strong-tier clusters
+  on the connected channel batch `comments.setModerationStatus`
+  `heldForReview` (50 units/call, ≤50 IDs, shared quota guard), including
+  related promotional comments shown in the evidence. Likely is
+  alert-only unless the creator opts in. Hard channel-id match; wrong
+  channel is a refused, audit-logged no-op. NEVER auto-reject, NEVER
+  `banAuthor` automatically; publish/reject/ban are explicit queue
+  decisions. Idempotent per comment; failed holds retry at most hourly.
+- Failure posture: token refresh failure pauses auto-hold and alerts the
+  creator (dashboard banner + audit + email when Resend is configured);
+  quota/API failure falls back to alert-only with the failure surfaced.
+  Per-creator pause kill switch. Every hold/publish/reject/pause/connect/
+  failure is in a creator-visible audit log (actor system/creator, cluster
+  id, no comment text). Held evidence degrades at 30 days like alerts.
+- Blocked-words generator: entity variants (spacing/dots/leetspeak-lite/
+  domain forms, lure phrases) as a copy-paste block for YouTube Studio.
+  No blocked-words API exists; the UI says so.
+- Creator tier gating reads `users.plan` (`creator`; legacy `paid` also
+  accepted). Draft pricing $29/mo on the landing page, parents/viewers
+  free; Stripe is launch-time, dev plan toggle is local-only.
+- **Gate unchanged:** detection still needs YouTube derived-metrics
+  permission for public launch. Moderation itself is standard
+  owner-consented API use on the creator's own channel.
+
 ## Invariants across all milestones
 
 - No verdicts, percentages, or origin/nationality determinations.
 - No database of checked accounts; no public flagged list (v3-warning-list
   concept remains behind its nine safeguards, earliest after launch).
-- No auto-reporting, ever. Manual-report assist only.
+- No auto-reporting, ever. Manual-report assist only. The sole automated
+  action is a creator holding comments on their own channel for review.
 - Evidence shown with innocent explanations; band always paired with
   evidence completeness; banned-claim validation on generated text.
 - One launch: nothing public until all milestones + validation + legal
