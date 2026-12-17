@@ -184,6 +184,11 @@ Deploy (only when Chris says go): `npm install` (for wrangler), then
   nothing; Likely is alert-only until opt-in; revoked token pauses with a
   creator-visible notice. Fixture behavior only — real OAuth/moderation
   untested without Google credentials and a real channel.
+- Creator early polling: connected auto-hold channels poll
+  +2/+5/+10/+20/+40m then taper (13 polls, ~24 units/channel-day modeled
+  vs ~21 watchlist); 2 promo comments at +2m hold nothing (3-account
+  gate), a third by +5m holds all three. Creator early polls are exempt
+  from soft-cap thinning.
 - Extension DOM-only scoring (no channel stats/history): Tom Bilyeu and
   gaming-lure fixtures still badge **Strong**; clean-community fixture
   badges nothing; scoring makes zero network requests

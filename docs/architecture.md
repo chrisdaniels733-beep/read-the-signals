@@ -38,9 +38,11 @@ folder (`v1-spec.md`, `v2-youtube-watchlist-spec.md`, `launch-plan.md`,
   exists yet). `search.list` avoided by design.
 - Shared polling: PubSubHubbub push (config-gated `ENABLE_PUSH=1`) +
   6-hour uploads-playlist fallback; front-loaded comment polls
-  (+10m…+24h, 11 polls); quota accounting with soft-cap thinning and
+  (+10m…+24h, 11 polls; creator-connected channels poll denser early —
+  see Milestone 4); quota accounting with soft-cap thinning and
   hard-stop surfacing (~21 units/channel-day modeled; ~300 channels fit
-  default quota). Cron Trigger every 5 minutes in `wrangler.toml`.
+  default quota). Cron Trigger every minute in `wrangler.toml` so early
+  polls fire within ~a minute of due; quota is spent only on due work.
 - Cluster rubric C1–C12 deterministic (`src/cluster.js`), gating rules
   (entity/template required, ≥3 accounts, Strong needs a hard tell,
   creator-context suppression), gaming lure pattern packs, private
@@ -94,6 +96,19 @@ folder (`v1-spec.md`, `v2-youtube-watchlist-spec.md`, `launch-plan.md`,
   channel is a refused, audit-logged no-op. NEVER auto-reject, NEVER
   `banAuthor` automatically; publish/reject/ban are explicit queue
   decisions. Idempotent per comment; failed holds retry at most hourly.
+- Denser early polling (2026-12-17): clusters land in the first
+  minutes, so connected channels with auto-hold enabled poll at
+  +2/+5/+10/+20/+40m, then the shared taper (+70m…+24h) — 13 polls vs
+  the watchlist 11, ~24 vs ~21 units/channel-day modeled (early polls
+  usually see one short page, so the model is conservative). Scoring +
+  auto-hold evaluation run after every poll; small-sample gating is
+  unchanged (≥3 distinct accounts, entity/template, hard tell for
+  Strong — 2 promo comments at +2m hold nothing, a third by +5m holds
+  all). Paused/error/disconnected connections fall back to the
+  watchlist schedule. Under soft-cap quota pressure, creator early
+  polls (due ≤+40m) and creator upload checks are never thinned; late
+  polls thin first. Schedule is chosen fresh each poll (time-based
+  progression), so connecting/pausing mid-window is monotonic.
 - Failure posture: token refresh failure pauses auto-hold and alerts the
   creator (dashboard banner + audit + email when Resend is configured);
   quota/API failure falls back to alert-only with the failure surfaced.
