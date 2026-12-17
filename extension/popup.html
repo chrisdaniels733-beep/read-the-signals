@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Read the Signals</title>
+<link rel="stylesheet" href="popup.css">
+</head>
+<body>
+<main>
+  <h1>Read the Signals</h1>
+  <p class="tagline">Plain-English pattern reads for comment sections.</p>
+
+  <label class="toggle-row" for="enabled">
+    <span>
+      <strong>Badge promotion patterns</strong>
+      <small>On YouTube watch pages, as you browse.</small>
+    </span>
+    <input type="checkbox" id="enabled" checked>
+  </label>
+
+  <h2>What it does</h2>
+  <p>When several comments under a video promote the same token, product, or
+  lure in a coordinated-looking pattern — burst timing, repeated entity,
+  template lines, markup leaks — those comments get a badge:
+  <span class="badge badge-strong">Strong promotion pattern</span> or
+  <span class="badge badge-likely">Likely promotion cluster</span>.
+  Click a badge for the evidence, the innocent explanations, and what can't
+  be known. It is a pattern read, never a verdict about a person.</p>
+
+  <h2>Privacy: local-only</h2>
+  <p>Scoring happens <strong>in your browser</strong>, on the comments already
+  on the page. No comment data leaves this device, and the extension makes
+  <strong>no network calls for scoring</strong> — no accounts, no tracking, no
+  public list of flagged accounts. It never posts, likes, or reports
+  anything for you.</p>
+
+  <h2>Honest limits</h2>
+  <p>Desktop YouTube watch pages only — no mobile app, TV, or console.
+  Sophisticated promotion that doesn't cluster will not badge. If YouTube
+  changes its page layout, badges pause rather than guess.</p>
+
+  <p class="site"><a href="https://readthesignals.com" target="_blank" rel="noopener">readthesignals.com</a></p>
+</main>
+<script src="popup.js"></script>
+</body>
+</html>

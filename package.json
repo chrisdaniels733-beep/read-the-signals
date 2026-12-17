@@ -1,5 +1,5 @@
 {
-  "description": "Read the Signals \u2014 plain-English social account signal checker. Screenshot checker (Milestone 1); YouTube watchlist flagger and desktop extension follow in the same launch.",
+  "description": "Read the Signals \u2014 plain-English social account signal checker. Screenshot checker (Milestone 1), YouTube watchlist flagger (Milestone 2), desktop extension (Milestone 3); one launch.",
   "devDependencies": {
     "wrangler": "^4.0.0"
   },
@@ -12,7 +12,9 @@
     "deploy": "wrangler deploy",
     "dev": "node src/dev-server.js",
     "test": "node --test \"test/*.test.js\"",
-    "validate": "node test/validation-runner.js"
+    "validate": "node test/validation-runner.js",
+    "build:extension": "node scripts/build-extension.js",
+    "verify:extension": "node scripts/verify-extension.js"
   },
   "version": "0.1.0"
 }

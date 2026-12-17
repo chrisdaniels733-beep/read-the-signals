@@ -1,0 +1,36 @@
+/* Read the Signals — inline badge styles (injected on youtube.com/watch).
+   The evidence panel lives in a shadow root with its own styles (content.js)
+   so YouTube's CSS can't break it and ours can't break YouTube's. */
+.rts-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 8px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  font: 500 11px/1.6 Roboto, Arial, sans-serif;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+.rts-badge:hover { filter: brightness(1.12); }
+.rts-badge:focus-visible { outline: 2px solid #3ea6ff; outline-offset: 1px; }
+.rts-badge-strong {
+  background: #b3261e;
+  border-color: #8c1d18;
+  color: #fff;
+}
+.rts-badge-likely {
+  background: #e8710a;
+  border-color: #b95a08;
+  color: #fff;
+}
+.rts-badge .rts-badge-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.9;
+}
