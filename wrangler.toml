@@ -1,0 +1,40 @@
+# Read the Signals — Cloudflare Workers config (Milestone 1).
+# Nothing is deployed yet. At deploy time Chris provides the Cloudflare
+# account, domain, vision API key, and Turnstile keys (see README).
+name = "read-the-signals"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+# Static assets (public/) served by Workers Assets; the Worker handles
+# pages + /api/check. run_worker_first keeps /api/* on the Worker.
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = ["/api/*"]
+
+# Rate-limit counters (launch plan §4). Create at deploy:
+#   npx wrangler kv namespace create RATE_LIMIT_KV
+# then uncomment and paste the id.
+# [[kv_namespaces]]
+# binding = "RATE_LIMIT_KV"
+# id = "<paste id here>"
+
+# Milestone 2: D1 database for accounts/watchlist (src/schema.sql).
+# [[d1_databases]]
+# binding = "DB"
+# database_name = "read-the-signals"
+# database_id = "<paste id here>"
+
+[vars]
+# Non-secret config. Secrets go through `wrangler secret put`, never here.
+VISION_PROVIDER = "gemini"
+VISION_MODEL = "gemini-2.5-flash-lite"
+FREE_CHECKS_PER_DAY = "3"
+IP_CHECKS_PER_DAY = "10"
+IP_BURST_PER_MINUTE = "5"
+GLOBAL_CHECKS_PER_DAY = "1000"
+MONTHLY_BUDGET_USD = "40"
+EST_COST_PER_CHECK_USD = "0.01"
+# KILL_SWITCH = "1"   # uncomment to disable the check endpoint instantly
+# TURNSTILE_SITE_KEY = "<public site key>"
+# Secrets (wrangler secret put): VISION_API_KEY, TURNSTILE_SECRET_KEY

@@ -1,0 +1,18 @@
+{
+  "description": "Read the Signals \u2014 plain-English social account signal checker. Screenshot checker (Milestone 1); YouTube watchlist flagger and desktop extension follow in the same launch.",
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "name": "read-the-signals",
+  "private": true,
+  "scripts": {
+    "deploy": "wrangler deploy",
+    "dev": "node src/dev-server.js",
+    "test": "node --test \"test/*.test.js\"",
+    "validate": "node test/validation-runner.js"
+  },
+  "version": "0.1.0"
+}
