@@ -28,6 +28,12 @@ const TABLES = {
   suppressions:     { pk: null,         cols: ['user_id', 'channel_id', 'entity_key', 'created_at', 'expires_at'] },
   quota_usage:      { pk: 'day',        cols: ['day', 'units', 'updated_at'] },
   daily_stats:      { pk: 'day',        cols: ['day', 'checks', 'band_few', 'band_mixed', 'band_several'] },
+  // Milestone 4 — creator auto-hold. Refresh tokens only as AES-GCM
+  // ciphertext + IV (key in env secret); access tokens never stored.
+  oauth_states:     { pk: 'state_hash', cols: ['state_hash', 'user_id', 'created_at', 'expires_at', 'used_at'] },
+  creator_connections: { pk: 'id',      cols: ['id', 'user_id', 'channel_id', 'channel_title', 'channel_handle', 'status', 'auto_hold_enabled', 'hold_likely', 'refresh_token_ciphertext', 'refresh_token_iv', 'token_key_version', 'scope', 'last_error', 'last_error_at', 'connected_at', 'disconnected_at', 'created_at', 'updated_at'] },
+  held_comments:    { pk: 'id',         cols: ['id', 'user_id', 'connection_id', 'channel_id', 'video_id', 'comment_id', 'cluster_id', 'entity_key', 'tier', 'status', 'evidence_json', 'held_at', 'decided_at', 'last_attempt_at', 'last_error', 'created_at', 'updated_at', 'purge_after'] },
+  moderation_audit: { pk: 'id',         cols: ['id', 'user_id', 'connection_id', 'channel_id', 'video_id', 'comment_id', 'cluster_id', 'action', 'actor', 'detail_json', 'created_at'] },
 };
 
 function assertTable(table) {

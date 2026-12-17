@@ -10,6 +10,7 @@
 // budget is exhausted; exhaustion surfaces, never fails silently.
 
 const { detectClusters, buildAlertReport } = require('./cluster');
+const { createCreatorService, creatorClientFromEnv, isCreatorPlan } = require('./creator');
 
 const POLL_OFFSETS_MIN = [10, 25, 45, 70, 100, 150, 240, 360, 540, 780, 1440]; // 11 polls, first day
 const UPLOAD_FALLBACK_HOURS = 6;
@@ -62,9 +63,17 @@ class QuotaGuard {
   }
 }
 
-function createService({ db, youtube, env = {}, fetchImpl = globalThis.fetch }) {
+function createService({ db, youtube, env = {}, fetchImpl = globalThis.fetch, creatorClient = null }) {
   const cfg = config(env);
   const quota = new QuotaGuard(db, cfg);
+  // Milestone 4: creator auto-hold shares this quota guard (moderation
+  // calls cost 50 units) and the same polling. ensureOwnChannel is a
+  // hoisted function declaration below.
+  const creator = createCreatorService({
+    db, env, quota, fetchImpl,
+    client: creatorClient || creatorClientFromEnv(env, fetchImpl),
+    ensureMonitored: (user, channel, now) => ensureOwnChannel(user, channel, now),
+  });
 
   async function call(now, fn) {
     const state = await quota.state(now);
@@ -85,7 +94,7 @@ function createService({ db, youtube, env = {}, fetchImpl = globalThis.fetch }) 
 
   // ---------- watchlist management ----------
   async function addChannel(user, input, { label = null, now = new Date() } = {}) {
-    const limit = user.plan === 'paid' ? PAID_WATCH_LIMIT : FREE_WATCH_LIMIT;
+    const limit = isCreatorPlan(user) ? PAID_WATCH_LIMIT : FREE_WATCH_LIMIT;
     const existing = await db.find('watchlist_entries', { user_id: user.id });
     const { channel } = await call(now, () => youtube.resolveChannel(input));
     if (!channel) return { ok: false, status: 404, code: 'CHANNEL_NOT_FOUND',
@@ -114,6 +123,30 @@ function createService({ db, youtube, env = {}, fetchImpl = globalThis.fetch }) 
     return { ok: true, channel };
   }
 
+  // Creator connect: monitor the creator's own channel through the same
+  // shared polling (watchlist entry labeled "Your channel"), with an
+  // immediate first look so an active cluster is scored — and, at Strong
+  // tier, auto-held — right away.
+  async function ensureOwnChannel(user, channel, now = new Date()) {
+    await db.upsert('watched_channels', {
+      channel_id: channel.channelId, title: channel.title, handle: channel.handle,
+      uploads_playlist_id: channel.uploadsPlaylistId,
+      subscriber_count: channel.subscriberCount, video_count: channel.videoCount,
+      channel_created_at: channel.createdAt || null,
+      next_upload_check_at: iso(now), created_at: iso(now), updated_at: iso(now),
+    });
+    const existing = await db.find('watchlist_entries', { user_id: user.id, channel_id: channel.channelId });
+    if (!existing.length)
+      await db.insert('watchlist_entries', { user_id: user.id, channel_id: channel.channelId,
+        label: 'Your channel', created_at: iso(now) });
+    await subscribePush(channel.channelId, now).catch(() => null);
+    await checkUploads(channel.channelId, now).catch(() => null);
+    await tick(now).catch(() => null);
+    const activeVideos = await db.find('polled_videos', { channel_id: channel.channelId });
+    for (const v of activeVideos) await scoreVideo(v, now).catch(() => null);
+    return { ok: true };
+  }
+
   async function removeChannel(user, channelId, now = new Date()) {
     await db.removeWhere('watchlist_entries', { user_id: user.id, channel_id: channelId });
     // User-tied data for that channel goes now (v2 spec §2.1/§6).
@@ -121,7 +154,11 @@ function createService({ db, youtube, env = {}, fetchImpl = globalThis.fetch }) 
     for (const a of alerts) await db.remove('alerts', a.id);
     await db.removeWhere('suppressions', { user_id: user.id, channel_id: channelId });
     const remaining = await db.find('watchlist_entries', { channel_id: channelId });
-    if (!remaining.length) {
+    // A connected creator channel keeps polling for auto-hold even if the
+    // creator removes it from their personal watchlist view.
+    const creatorConnected = (await db.find('creator_connections', { channel_id: channelId }))
+      .some(c => c.status !== 'disconnected');
+    if (!remaining.length && !creatorConnected) {
       // Nobody watches it: stop polling, purge operational data.
       const videos = await db.find('polled_videos', { channel_id: channelId });
       for (const v of videos) await db.removeWhere('comments', { video_id: v.video_id });
@@ -340,6 +377,12 @@ function createService({ db, youtube, env = {}, fetchImpl = globalThis.fetch }) 
           created++;
         }
       }
+      // Milestone 4: if this is a connected creator's own channel, Strong
+      // clusters auto-hold (Likely only on creator opt-in). Creator errors
+      // are handled inside (alert-only fallback + creator notice); a throw
+      // here must never break alert delivery for watchers.
+      await creator.handleCluster({ videoRow, candidate: cand, report, now })
+        .catch(() => null);
     }
     return created;
   }
@@ -381,6 +424,20 @@ function createService({ db, youtube, env = {}, fetchImpl = globalThis.fetch }) 
     const statsDeleted = await db.removeWhere('commenter_stats', [['expires_at', '<=', iso(now)]]);
     const tokensDeleted = await db.removeWhere('magic_tokens', [['expires_at', '<=', iso(now)]]);
     const sessionsDeleted = await db.removeWhere('sessions', [['expires_at', '<=', iso(now)]]);
+    const oauthStatesDeleted = await db.removeWhere('oauth_states', [['expires_at', '<=', iso(now)]]);
+    // Held-comment evidence degrades on the same 30-day ceiling; the audit
+    // log keeps action/actor/cluster only (never comment text).
+    let heldDegraded = 0;
+    const expiredHeld = await db.find('held_comments', [['purge_after', '<=', iso(now)]]);
+    for (const h of expiredHeld) {
+      if (h.evidence_json?.degraded) continue;
+      await db.update('held_comments', h.id, {
+        evidence_json: { degraded: true, tier: h.tier, entityKey: h.entity_key,
+          note: 'Evidence details were deleted on the 30-day retention schedule.' },
+        purge_after: iso(now.getTime() + 365 * DAY),
+      });
+      heldDegraded++;
+    }
     // Alert evidence degrades at the 30-day ceiling: quotes/handles removed,
     // summary without comment text retained (legal review may prefer delete).
     let alertsDegraded = 0;
@@ -402,7 +459,8 @@ function createService({ db, youtube, env = {}, fetchImpl = globalThis.fetch }) 
       await db.removeWhere('comments', { video_id: v.video_id });
       await db.remove('polled_videos', v.video_id);
     }
-    return { commentsDeleted, statsDeleted, tokensDeleted, sessionsDeleted, alertsDegraded };
+    return { commentsDeleted, statsDeleted, tokensDeleted, sessionsDeleted, alertsDegraded,
+      oauthStatesDeleted, heldDegraded };
   }
 
   async function dismissAlert(user, alertId, verdict, reason, now = new Date()) {
@@ -425,8 +483,8 @@ function createService({ db, youtube, env = {}, fetchImpl = globalThis.fetch }) 
     return { ok: true };
   }
 
-  return { addChannel, removeChannel, checkUploads, registerVideo, pollVideo,
-    scoreVideo, tick, runRetention, dismissAlert, handlePush, subscribePush, quota, cfg };
+  return { addChannel, removeChannel, ensureOwnChannel, checkUploads, registerVideo, pollVideo,
+    scoreVideo, tick, runRetention, dismissAlert, handlePush, subscribePush, quota, cfg, creator };
 }
 
 module.exports = {
