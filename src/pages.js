@@ -48,6 +48,7 @@ ${extraHead}
   <nav>
     <a href="/check">Check an account</a>
     <a href="/how-it-works">How it works</a>
+    <a href="/dashboard">Watchlist</a>
   </nav>
 </header>
 <main>
@@ -223,6 +224,6 @@ function legalPage(title, md) {
 </section>`);
 }
 
-module.exports = { landingPage, checkPage, howItWorksPage, legalPage, mdToHtml, esc,
+module.exports = { landingPage, checkPage, howItWorksPage, legalPage, mdToHtml, esc, layout,
   termsPage: () => legalPage('Terms of Service', TERMS_MD),
   privacyPage: () => legalPage('Privacy Policy', PRIVACY_MD) };

@@ -1,4 +1,4 @@
-# Read the Signals — Cloudflare Workers config (Milestone 1).
+# Read the Signals — Cloudflare Workers config (Milestones 1–2).
 # Nothing is deployed yet. At deploy time Chris provides the Cloudflare
 # account, domain, vision API key, and Turnstile keys (see README).
 name = "read-the-signals"
@@ -19,11 +19,19 @@ run_worker_first = ["/api/*"]
 # binding = "RATE_LIMIT_KV"
 # id = "<paste id here>"
 
-# Milestone 2: D1 database for accounts/watchlist (src/schema.sql).
+# Milestone 2: D1 database for accounts/watchlist. Create + apply schema:
+#   npx wrangler d1 create read-the-signals
+#   npx wrangler d1 execute read-the-signals --file=src/schema.sql
+# then uncomment and paste the id.
 # [[d1_databases]]
 # binding = "DB"
 # database_name = "read-the-signals"
 # database_id = "<paste id here>"
+
+# Watchlist scheduler tick: upload-detection fallback, comment polls,
+# retention purge, quota accounting (v2 spec §2.2/§6).
+[triggers]
+crons = ["*/5 * * * *"]
 
 [vars]
 # Non-secret config. Secrets go through `wrangler secret put`, never here.
@@ -37,4 +45,13 @@ MONTHLY_BUDGET_USD = "40"
 EST_COST_PER_CHECK_USD = "0.01"
 # KILL_SWITCH = "1"   # uncomment to disable the check endpoint instantly
 # TURNSTILE_SITE_KEY = "<public site key>"
-# Secrets (wrangler secret put): VISION_API_KEY, TURNSTILE_SECRET_KEY
+# Milestone 2 vars:
+# APP_BASE_URL = "https://readthesignals.com"
+# EMAIL_FROM = "Read the Signals <signin@readthesignals.com>"
+# YOUTUBE_DAILY_QUOTA_BUDGET = "10000"
+# YOUTUBE_QUOTA_SOFT_CAP = "8000"
+# ENABLE_PUSH = "1"  # PubSubHubbub subscriptions (needs APP_BASE_URL + HUB_SECRET)
+# Secrets (wrangler secret put): VISION_API_KEY, TURNSTILE_SECRET_KEY,
+#   YOUTUBE_API_KEY, HUB_SECRET, RESEND_API_KEY
+# NEVER set in production: ALLOW_STUB_EXTRACTION, DEV_MAGIC_LINK,
+#   ALLOW_DEV_TICK, YOUTUBE_PROVIDER=mock

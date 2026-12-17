@@ -8,9 +8,19 @@ const fs = require('fs');
 const path = require('path');
 const { handle } = require('./worker');
 const limits = require('./limits');
+const store = require('./store');
+const { mockClient } = require('./youtube');
 
-const env = { ALLOW_STUB_EXTRACTION: '1', ...process.env };
-const store = limits.memoryStore();
+// Local dev defaults: stub vision extraction, mock YouTube fixtures,
+// dev magic-link sign-in (link shown on the login page), dev tick endpoint.
+// None of these flags may be set in production.
+const env = {
+  ALLOW_STUB_EXTRACTION: '1', YOUTUBE_PROVIDER: 'mock',
+  DEV_MAGIC_LINK: '1', ALLOW_DEV_TICK: '1',
+  APP_BASE_URL: `http://localhost:${process.env.PORT || 8787}`,
+  ...process.env,
+};
+const deps = { rateStore: limits.memoryStore(), db: store.memoryStore(), youtube: mockClient() };
 const publicDir = path.join(__dirname, '..', 'public');
 const MIME = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.png': 'image/png', '.svg': 'image/svg+xml' };
 
@@ -32,7 +42,7 @@ const server = http.createServer(async (req, res) => {
       headers: req.headers,
       body: ['GET', 'HEAD'].includes(req.method) ? undefined : body,
     });
-    const response = await handle(request, env, store);
+    const response = await handle(request, env, deps);
     res.writeHead(response.status, Object.fromEntries(response.headers.entries()));
     res.end(Buffer.from(await response.arrayBuffer()));
   } catch (e) {
@@ -43,4 +53,7 @@ const server = http.createServer(async (req, res) => {
 });
 
 const port = Number(process.env.PORT || 8787);
-server.listen(port, () => console.log(`Read the Signals dev server: http://localhost:${port}`));
+server.listen(port, () => console.log(
+  `Read the Signals dev server: http://localhost:${port}\n` +
+  `  checker:   http://localhost:${port}/check?stub=shrabyabarber\n` +
+  `  watchlist: http://localhost:${port}/account/login (dev link shown; add @TomBilyeu)`));

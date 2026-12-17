@@ -1,24 +1,52 @@
-// Read the Signals — Cloudflare Worker entry (Milestone 1).
-// Routes: / (landing), /check (checker flow), /how-it-works, /terms,
-// /privacy, /health, POST /api/check. Static assets (/app.js, /styles.css)
-// are served by the Workers Assets binding in production and by the local
-// dev server in development.
+// Read the Signals — Cloudflare Worker entry (Milestones 1–2).
+// Routes: / (landing), /check (screenshot checker), /how-it-works, /terms,
+// /privacy, /health, POST /api/check (Milestone 1);
+// /account/login, /account/verify, /account/logout, /dashboard,
+// /alerts/:id, POST /api/watchlist[/remove], POST /api/alerts/:id/feedback,
+// /webhooks/youtube (PubSubHubbub) (Milestone 2).
 //
-// Milestone 2 (watchlist) and 3 (extension) mount alongside this handler;
-// the account/watchlist data model is designed in src/schema.sql and
-// docs/architecture.md. No watchlist polling exists yet, by design.
-//
-// Privacy: screenshots live only in request memory. There is no
-// checked-accounts table anywhere in this system.
+// Privacy: screenshots live only in request memory. Watchlist alerts are
+// private to the watching user. No checked-accounts table, no public
+// flagged list, no auto-reporting anywhere in this system.
 
 const { buildReport } = require('./engine');
 const { extractFields } = require('./extraction');
 const limits = require('./limits');
 const { validateUpload } = require('./uploads');
 const pages = require('./pages');
+const dashboard = require('./dashboard');
+const auth = require('./auth');
+const store = require('./store');
+const { createService } = require('./watchlist');
+const { clientFromEnv } = require('./youtube');
 
-const html = (body, status = 200) => new Response(body, { status, headers: { 'content-type': 'text/html; charset=utf-8' } });
-const json = (obj, status = 200, headers = {}) => new Response(JSON.stringify(obj), { status, headers: { 'content-type': 'application/json', ...headers } });
+const html = (body, status = 200, headers = {}) =>
+  new Response(body, { status, headers: { 'content-type': 'text/html; charset=utf-8', ...headers } });
+const json = (obj, status = 200, headers = {}) =>
+  new Response(JSON.stringify(obj), { status, headers: { 'content-type': 'application/json', ...headers } });
+const redirect = (path, headers = {}) => new Response(null, { status: 303, headers: { location: path, ...headers } });
+
+// Local-dev in-memory DB singleton (production uses D1 binding env.DB).
+let sharedMemoryDb = null;
+function createContext(env = {}, deps = null) {
+  // Back-compat: Milestone 1 tests pass a rate-limit store directly.
+  if (deps && typeof deps.get === 'function' && typeof deps.put === 'function') deps = { rateStore: deps };
+  deps = deps || {};
+  const rateStore = deps.rateStore ||
+    (env.RATE_LIMIT_KV ? limits.kvStore(env.RATE_LIMIT_KV) : limits.memoryStore());
+  const db = deps.db || (env.DB ? store.d1Store(env.DB)
+    : (sharedMemoryDb = sharedMemoryDb || store.memoryStore()));
+  let youtube = deps.youtube || null;
+  let service = deps.service || null;
+  const getService = () => {
+    if (!service) {
+      if (!youtube) youtube = clientFromEnv(env); // throws YOUTUBE_NOT_CONFIGURED without key/mock
+      service = createService({ db, youtube, env });
+    }
+    return service;
+  };
+  return { env, rateStore, db, getService, now: deps.now || (() => new Date()) };
+}
 
 function deviceIdFrom(request) {
   const cookie = request.headers.get('cookie') || '';
@@ -26,7 +54,7 @@ function deviceIdFrom(request) {
   return m ? m[1] : null;
 }
 
-async function handleCheck(request, env, store) {
+async function handleCheck(request, env, store_) {
   const cfg = limits.config(env);
   const ip = request.headers.get('cf-connecting-ip') || request.headers.get('x-forwarded-for')?.split(',')[0].trim() || 'local';
   let deviceId = deviceIdFrom(request);
@@ -35,7 +63,7 @@ async function handleCheck(request, env, store) {
   if (!deviceId) deviceId = setCookie.match(/rts_device=([A-Za-z0-9-]+)/)[1];
   const cookieHeaders = setCookie ? { 'set-cookie': setCookie } : {};
 
-  const limit = await limits.checkLimits(store, cfg, { ip, deviceId });
+  const limit = await limits.checkLimits(store_, cfg, { ip, deviceId });
   if (!limit.ok) return json({ error: limit.message, code: limit.code }, limit.status, cookieHeaders);
 
   let form;
@@ -75,39 +103,141 @@ async function handleCheck(request, env, store) {
   const hasProfile = fields.username || fields.counts.followers != null || fields.counts.posts != null || fields.photo.present != null;
   if (!hasProfile && !fields.comment) {
     return json({
-      error: 'This doesn\u2019t look like a profile page. Screenshot the profile itself — username, photo, and counts in frame — and try again.',
+      error: 'This doesn’t look like a profile page. Screenshot the profile itself — username, photo, and counts in frame — and try again.',
       code: 'NOT_A_PROFILE',
     }, 422, cookieHeaders);
   }
 
   const report = buildReport(fields);
-  await limits.recordCheck(store, cfg, { ip, deviceId });
+  await limits.recordCheck(store_, cfg, { ip, deviceId });
   return json({ report, stub: extraction.stub }, 200, cookieHeaders);
 }
 
-async function handle(request, env = {}, store) {
+// Same-origin check for form posts (CSRF defense alongside SameSite=Lax).
+function originOk(request) {
+  const origin = request.headers.get('origin');
+  if (!origin) return true;
+  try { return new URL(origin).host === new URL(request.url).host; } catch { return false; }
+}
+
+async function handle(request, env = {}, deps = null) {
+  const ctx = createContext(env, deps);
+  const { db } = ctx;
+  const now = ctx.now();
   const url = new URL(request.url);
   const path = url.pathname;
-  store = store || (env.RATE_LIMIT_KV ? limits.kvStore(env.RATE_LIMIT_KV) : limits.memoryStore());
 
+  if (request.method === 'POST' && !originOk(request))
+    return json({ error: 'Cross-origin form post refused.', code: 'BAD_ORIGIN' }, 403);
+
+  // ---- Milestone 1 pages + checker ----
   if (request.method === 'GET') {
     if (path === '/') return html(pages.landingPage());
     if (path === '/check') return html(pages.checkPage(env.TURNSTILE_SITE_KEY || null));
     if (path === '/how-it-works') return html(pages.howItWorksPage());
     if (path === '/terms') return html(pages.termsPage());
     if (path === '/privacy') return html(pages.privacyPage());
-    if (path === '/health') return json({ ok: true, service: 'read-the-signals', milestone: 1 });
-    // Milestone 2 mount point: account + watchlist routes land here.
-    if (path.startsWith('/api/watchlist') || path.startsWith('/account'))
-      return json({ error: 'Watchlist accounts are Milestone 2 and not built yet.', code: 'NOT_BUILT' }, 501);
+    if (path === '/health') return json({ ok: true, service: 'read-the-signals', milestone: 2 });
   }
-  if (request.method === 'POST' && path === '/api/check') return handleCheck(request, env, store);
+  if (request.method === 'POST' && path === '/api/check') return handleCheck(request, env, ctx.rateStore);
+
+  // ---- Milestone 2: accounts ----
+  if (path === '/account/login' && request.method === 'GET') {
+    if (await auth.userFromRequest(db, request, now)) return redirect('/dashboard');
+    return html(dashboard.loginPage({ message: url.searchParams.get('message') }));
+  }
+  if (path === '/account/login' && request.method === 'POST') {
+    const form = await request.formData().catch(() => new FormData());
+    const result = await auth.requestMagicLink(db, env, {
+      email: form.get('email'), adultConfirmed: form.get('adult') === '1', now });
+    if (!result.ok) return html(dashboard.loginPage({ message: result.message }), result.status);
+    return html(dashboard.loginPage({
+      message: result.sent ? 'Check your email for the sign-in link (works once, expires in 15 minutes).' : null,
+      devLink: result.devLink || null,
+    }));
+  }
+  if (path === '/account/verify' && request.method === 'GET') {
+    const verified = await auth.verifyMagicLink(db, url.searchParams.get('token'), now);
+    if (!verified) return html(dashboard.loginPage(
+      { message: 'That sign-in link is expired or already used. Request a fresh one.' }), 400);
+    return redirect('/dashboard', { 'set-cookie': auth.sessionCookie(verified.sessionToken) });
+  }
+  if (path === '/account/logout' && request.method === 'POST') {
+    await auth.logout(db, request);
+    return redirect('/', { 'set-cookie': auth.clearSessionCookie });
+  }
+
+  // ---- Milestone 2: PubSubHubbub webhook ----
+  if (path === '/webhooks/youtube' && ['GET', 'POST'].includes(request.method)) {
+    try { return await ctx.getService().handlePush(request, now); }
+    catch (e) { return json({ error: e.message, code: e.code || 'WEBHOOK_ERROR' }, e.code === 'YOUTUBE_NOT_CONFIGURED' ? 503 : 500); }
+  }
+
+  // ---- Milestone 2: authenticated dashboard + watchlist ----
+  const needsAuth = path === '/dashboard' || path.startsWith('/alerts/') || path.startsWith('/api/watchlist') ||
+    path.startsWith('/api/alerts/');
+  if (needsAuth) {
+    const user = await auth.userFromRequest(db, request, now);
+    if (!user) return path.startsWith('/api/')
+      ? json({ error: 'Sign in first.', code: 'AUTH_REQUIRED' }, 401)
+      : redirect('/account/login');
+
+    if (path === '/dashboard' && request.method === 'GET') {
+      const entries = await db.find('watchlist_entries', { user_id: user.id });
+      for (const e of entries) e.channel = await db.get('watched_channels', e.channel_id) || {};
+      const alerts = (await db.find('alerts', { user_id: user.id }))
+        .sort((a, b) => b.created_at.localeCompare(a.created_at));
+      let quotaState = null;
+      try { quotaState = await ctx.getService().quota.state(now); } catch { /* dashboard works unconfigured */ }
+      return html(dashboard.dashboardPage({
+        user, entries, alerts, quotaState, message: url.searchParams.get('message') }));
+    }
+    const alertMatch = path.match(/^\/alerts\/([\w-]+)$/);
+    if (alertMatch && request.method === 'GET') {
+      const alert = await db.get('alerts', alertMatch[1]);
+      if (!alert || alert.user_id !== user.id)
+        return html('<h1>Not found</h1><p><a href="/dashboard">Your watchlist</a></p>', 404);
+      const channel = await db.get('watched_channels', alert.channel_id);
+      return html(dashboard.alertPage({ user, alert, channel }));
+    }
+    if (path === '/api/watchlist' && request.method === 'POST') {
+      const form = await request.formData().catch(() => new FormData());
+      try {
+        const result = await ctx.getService().addChannel(user, form.get('channel'),
+          { label: form.get('label') || null, now });
+        if (!result.ok) return redirect('/dashboard?message=' + encodeURIComponent(result.message));
+        return redirect('/dashboard?message=' + encodeURIComponent(
+          `Now watching ${result.channel.title || result.channel.handle}. New videos' comments are monitored in their first hours.`));
+      } catch (e) {
+        return redirect('/dashboard?message=' + encodeURIComponent(
+          e.code === 'YOUTUBE_NOT_CONFIGURED'
+            ? 'Watchlist monitoring is not configured yet (no YouTube API key). See README config section.'
+            : 'Could not add that channel right now. Try again shortly.'));
+      }
+    }
+    if (path === '/api/watchlist/remove' && request.method === 'POST') {
+      const form = await request.formData().catch(() => new FormData());
+      await ctx.getService().removeChannel(user, String(form.get('channelId') || ''), now);
+      return redirect('/dashboard?message=' + encodeURIComponent('Stopped watching that channel. Your alerts for it were deleted.'));
+    }
+    const feedbackMatch = path.match(/^\/api\/alerts\/([\w-]+)\/feedback$/);
+    if (feedbackMatch && request.method === 'POST') {
+      const form = await request.formData().catch(() => new FormData());
+      const verdict = String(form.get('verdict') || 'unsure');
+      if (!['useful', 'false_positive', 'unsure'].includes(verdict))
+        return json({ error: 'Unknown verdict.', code: 'BAD_VERDICT' }, 400);
+      await ctx.getService().dismissAlert(user, feedbackMatch[1], verdict, form.get('reason'), now);
+      return redirect('/dashboard?message=' + encodeURIComponent('Thanks — feedback recorded.'));
+    }
+  }
+
+  // Local-dev scheduler trigger (never enabled in production config).
+  if (path === '/api/dev/tick' && request.method === 'POST' && env.ALLOW_DEV_TICK === '1') {
+    const summary = await ctx.getService().tick(now);
+    return json({ ok: true, summary });
+  }
+
   return html('<h1>Not found</h1><p><a href="/">Read the Signals</a></p>', 404);
 }
 
-module.exports = { handle };
-// Cloudflare Workers entry (wrangler main). Guarded so Node tests can
-// require this file without a Workers runtime.
-if (typeof addEventListener === 'function' && typeof Response !== 'undefined' && !globalThis.process?.versions?.node) {
-  addEventListener('fetch', event => event.respondWith(handle(event.request, globalThis.__ENV__ || {})));
-}
+module.exports = { handle, createContext };
