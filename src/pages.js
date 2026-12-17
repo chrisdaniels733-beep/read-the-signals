@@ -59,6 +59,7 @@ ${body}
   <p><a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> · <a href="/how-it-works">How this works / what it can&rsquo;t do</a></p>
   <p class="muted">Not affiliated with Instagram, TikTok, X, YouTube, Facebook, Meta, Google, or ByteDance.</p>
 </footer>
+<script src="/app.js" defer></script>
 </body>
 </html>`;
 }
@@ -181,7 +182,6 @@ function checkPage(turnstileSiteKey) {
   <div id="status" role="status" aria-live="polite"></div>
   <article id="report" hidden></article>
 </section>
-<script src="/app.js" defer></script>
 ${turnstileSiteKey ? '<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>' : ''}`);
 }
 

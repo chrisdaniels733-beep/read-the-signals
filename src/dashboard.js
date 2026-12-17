@@ -34,6 +34,22 @@ function tierBadge(tier) {
   return `<strong>${esc(TIERS[tier] || tier)}</strong>`;
 }
 
+// Timestamps are stored as UTC ISO strings. The server (Worker) has no idea
+// what timezone the viewer is in, so render a <time> element carrying the
+// UTC instant in `datetime` with a clearly-labeled UTC fallback as its text;
+// /app.js rewrites the text in the viewer's local timezone. Without JS the
+// fallback still reads sensibly ("Dec 17, 2026, 5:04 PM UTC").
+const FALLBACK_FMT = new Intl.DateTimeFormat('en-US', {
+  month: 'short', day: 'numeric', year: 'numeric',
+  hour: 'numeric', minute: '2-digit', timeZone: 'UTC', timeZoneName: 'short',
+});
+function timeEl(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return esc(iso || '');
+  return `<time datetime="${esc(d.toISOString())}" data-local-time>${esc(FALLBACK_FMT.format(d))}</time>`;
+}
+
 function dashboardPage({ user, entries, alerts, quotaState, message = null }) {
   const entryRows = entries.length ? entries.map(e => `
     <li>
@@ -50,7 +66,7 @@ function dashboardPage({ user, entries, alerts, quotaState, message = null }) {
     const ev = a.evidence_json || {};
     return `<li>
       ${tierBadge(a.tier)} · <a href="/alerts/${esc(a.id)}">${esc(ev.videoTitle || a.video_id)}</a>
-      <span class="muted">${esc(new Date(a.created_at).toLocaleString('en-US'))}</span>
+      <span class="muted">${timeEl(a.created_at)}</span>
       ${a.dismissed_at ? '<span class="muted">(dismissed)</span>' : ''}
       <div>${esc(ev.shortVersion || ev.note || '')}</div>
     </li>`;
@@ -93,7 +109,7 @@ function alertPage({ user, alert, channel }) {
   const evidence = (ev.evidence || []).map(e => `
     <li>
       <strong>${esc(e.handle || 'commenter')}</strong>
-      <span class="muted">${esc(new Date(e.publishedAt).toLocaleString('en-US'))} · ${e.likeCount} likes${e.inCluster ? '' : ' · related promotion'}</span>
+      <span class="muted">${timeEl(e.publishedAt)} · ${e.likeCount} likes${e.inCluster ? '' : ' · related promotion'}</span>
       <blockquote style="margin:.4rem 0">&ldquo;${esc(e.text)}&rdquo;</blockquote>
       <a href="${esc(e.deepLink)}" rel="noopener">Open this comment on YouTube</a>
       <span class="muted">— if it breaks YouTube&rsquo;s rules, you can report it there. We never report for you.</span>
@@ -109,7 +125,7 @@ function alertPage({ user, alert, channel }) {
   <h1>${esc(ev.header || tierBadge(alert.tier))}</h1>
   <p class="muted">${esc(ev.disclosure || '')}</p>
   <p>Video: <a href="${esc(ev.videoLink)}" rel="noopener">${esc(ev.videoTitle || alert.video_id)}</a>
-     · Detected ${esc(new Date(alert.created_at).toLocaleString('en-US'))}</p>
+     · Detected ${timeEl(alert.created_at)}</p>
   <h2>The short version</h2>
   <p>${esc(ev.shortVersion || '')}</p>
   <h2>Evidence</h2>
@@ -135,4 +151,4 @@ function alertPage({ user, alert, channel }) {
 </section>`);
 }
 
-module.exports = { loginPage, dashboardPage, alertPage };
+module.exports = { loginPage, dashboardPage, alertPage, timeEl };

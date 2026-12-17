@@ -1,7 +1,20 @@
-// Checker flow: platform guides, upload, report rendering.
-// Report text comes from the server (templated + validated); this file only
-// lays it out. All strings are inserted as text, never HTML.
+// Site-wide: local-time rendering + checker flow (platform guides, upload,
+// report rendering). Report text comes from the server (templated +
+// validated); this file only lays it out. All strings are inserted as text,
+// never HTML.
 (function () {
+  // Timestamps arrive as <time datetime="…Z" data-local-time> with a labeled
+  // UTC fallback; rewrite them in the viewer's own timezone, e.g.
+  // "Dec 17, 2026, 11:04 AM CST" for an America/Chicago viewer.
+  const localFmt = new Intl.DateTimeFormat(undefined, {
+    month: 'short', day: 'numeric', year: 'numeric',
+    hour: 'numeric', minute: '2-digit', timeZoneName: 'short',
+  });
+  document.querySelectorAll('time[data-local-time][datetime]').forEach(t => {
+    const d = new Date(t.getAttribute('datetime'));
+    if (!Number.isNaN(d.getTime())) t.textContent = localFmt.format(d);
+  });
+
   const form = document.getElementById('check-form');
   if (!form) return;
   const platform = document.getElementById('platform');

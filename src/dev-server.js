@@ -26,7 +26,10 @@ const MIME = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html
 
 const server = http.createServer(async (req, res) => {
   try {
-    const url = new URL(req.url, 'http://localhost');
+    // Preserve the Host header (including port) so request.url matches the
+    // browser's Origin; dropping the port made the same-origin CSRF check
+    // reject real browser form posts at localhost:8787 (403 BAD_ORIGIN).
+    const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
     if (req.method === 'GET' && /\.(js|css|png|svg)$/.test(url.pathname)) {
       const file = path.join(publicDir, path.basename(url.pathname));
       if (fs.existsSync(file)) {
