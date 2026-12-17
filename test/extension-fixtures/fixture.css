@@ -1,0 +1,22 @@
+/* Fixture-page styling only: approximates a YouTube watch page comment
+   section so preview screenshots read clearly. Not part of the extension. */
+body { font-family: Roboto, Arial, sans-serif; margin: 0; background: #fff; color: #0f0f0f; }
+.wrap { max-width: 860px; margin: 0 auto; padding: 24px 20px 60px; }
+.player { background: #000; color: #888; aspect-ratio: 16/5; display: flex;
+  align-items: center; justify-content: center; border-radius: 12px; font-size: 14px; }
+ytd-watch-metadata h1 { font-size: 20px; margin: 16px 0 6px; }
+#owner { display: flex; align-items: center; gap: 10px; margin: 10px 0; }
+.avatar { width: 40px; height: 40px; border-radius: 50%; background: #606060; flex: none; }
+#channel-name a { color: #0f0f0f; font-weight: 600; text-decoration: none; }
+.subs { color: #606060; font-size: 12.5px; }
+#description-inline-expander { background: #f2f2f2; border-radius: 12px;
+  padding: 12px 14px; font-size: 14px; margin: 12px 0 24px; }
+.comments-head { font-weight: 600; margin-bottom: 18px; }
+ytd-comment-thread-renderer { display: flex; gap: 14px; margin-bottom: 22px; }
+ytd-comment-thread-renderer .avatar { width: 36px; height: 36px; background: #9e9e9e; }
+#header-author { display: flex; align-items: center; font-size: 13px; }
+#author-text { color: #0f0f0f; font-weight: 500; text-decoration: none; }
+#published-time-text { color: #606060; margin-left: 6px; }
+#published-time-text a { color: inherit; text-decoration: none; }
+#content-text { font-size: 14px; margin: 4px 0 6px; display: block; }
+.actions { color: #606060; font-size: 12.5px; display: flex; gap: 16px; }
